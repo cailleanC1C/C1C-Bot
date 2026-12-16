@@ -294,9 +294,47 @@ async def upsert_labeled_message(
             "failed to upsert Mirralith message",
             extra={"channel_id": getattr(channel, "id", None), "label": label},
         )
+        raise
 
 
-async def run_mirralith_overview_job(bot: discord.Client, trigger: str = "scheduled") -> None:
+@dataclass(frozen=True)
+class MirralithResult:
+    total: int
+    updated: tuple[str, ...] = ()
+    failed: tuple[tuple[str, str], ...] = ()
+    reason: str = ""
+
+    @property
+    def status(self) -> str:
+        if self.reason or not self.updated:
+            return "failed"
+        return "success" if len(self.updated) == self.total and not self.failed else "partial"
+
+    @property
+    def message(self) -> str:
+        lines = [f"{len(self.updated)} of {self.total} overview images successfully updated."]
+        if self.reason:
+            lines.append(self.reason)
+        if self.failed:
+            lines.append("Failed: " + ", ".join(f"{label} ({reason})" for label, reason in self.failed))
+        return "\n".join(lines)
+
+
+async def _report_result(result: MirralithResult, trigger: str) -> MirralithResult:
+    timestamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    summary = (
+        f"🧹 Mirralith overview job finished\nTrigger: {trigger}\n"
+        f"Result: {result.status}\n{result.message}\nTimestamp: {timestamp}"
+    )
+    log.info("Mirralith overview job finished (result=%s)", result.status)
+    try:
+        await runtime_helpers.send_log_message(summary)
+    except Exception:
+        log.warning("failed to send Mirralith overview summary to log channel", exc_info=True)
+    return result
+
+
+async def run_mirralith_overview_job(bot: discord.Client, trigger: str = "scheduled") -> MirralithResult:
     log.info("Running Mirralith overview job (trigger=%s)", trigger)
 
     raw_channel_id = cfg.get("MIRRALITH_CHANNEL_ID")
@@ -304,11 +342,11 @@ async def run_mirralith_overview_job(bot: discord.Client, trigger: str = "schedu
         channel_id = int(raw_channel_id) if raw_channel_id is not None else None
     except (TypeError, ValueError):
         log.warning("Mirralith overview channel ID invalid; aborting")
-        return
+        return await _report_result(MirralithResult(len(IMAGE_SPECS), reason="Invalid MIRRALITH_CHANNEL_ID."), trigger)
 
     if not channel_id:
         log.warning("Mirralith overview channel ID missing; aborting")
-        return
+        return await _report_result(MirralithResult(len(IMAGE_SPECS), reason="Missing or invalid MIRRALITH_CHANNEL_ID."), trigger)
 
     channel = bot.get_channel(channel_id)
     if channel is None:
@@ -316,21 +354,20 @@ async def run_mirralith_overview_job(bot: discord.Client, trigger: str = "schedu
             channel = await bot.fetch_channel(channel_id)
         except Exception:
             log.exception("failed to resolve Mirralith overview channel", extra={"channel_id": channel_id})
-            return
+            return await _report_result(MirralithResult(len(IMAGE_SPECS), reason="Destination channel could not be resolved."), trigger)
 
     if not isinstance(channel, discord.TextChannel):
         log.warning("Mirralith overview channel is not a text channel", extra={"channel_id": channel_id})
-        return
+        return await _report_result(MirralithResult(len(IMAGE_SPECS), reason="Destination is not a text channel."), trigger)
 
     spreadsheet_id = cfg.get("RECRUITMENT_SHEET_ID")
     if not spreadsheet_id:
         log.warning("Recruitment sheet ID missing; skipping Mirralith overview job")
-        return
+        return await _report_result(MirralithResult(len(IMAGE_SPECS), reason="Missing RECRUITMENT_SHEET_ID."), trigger)
 
     loop = asyncio.get_running_loop()
     run_time = dt.datetime.now(dt.timezone.utc)
     updated_date = run_time.date().isoformat()
-    run_timestamp = run_time.strftime("%Y-%m-%d %H:%M UTC")
 
     updated_labels: list[str] = []
     failed_labels: list[tuple[str, str]] = []
@@ -447,32 +484,16 @@ async def run_mirralith_overview_job(bot: discord.Client, trigger: str = "schedu
                 extra={"channel_id": channel_id, "label": spec.label},
             )
 
-    summary_parts = [
-        "🧹 Mirralith overview job finished",
-        f"Trigger: {trigger}",
-    ]
-
-    total_specs = len(IMAGE_SPECS)
-    summary_parts.append(f"Specs updated: {len(updated_labels)} / {total_specs}")
-
-    if failed_labels:
-        failed_items = ", ".join(f"{label} ({reason})" for label, reason in failed_labels)
-        summary_parts.append(f"Failed: {failed_items}")
-    else:
-        summary_parts.append("Result: all updated successfully")
-
-    summary_parts.append(f"Timestamp: {run_timestamp}")
-    log.info("Mirralith overview job finished.")
-
-    try:
-        await runtime_helpers.send_log_message("\n".join(summary_parts))
-    except Exception:
-        log.warning("failed to send Mirralith overview summary to log channel", exc_info=True)
+    return await _report_result(
+        MirralithResult(len(IMAGE_SPECS), tuple(updated_labels), tuple(failed_labels)),
+        trigger,
+    )
 
 
 __all__ = [
     "IMAGE_SPECS",
     "ImageSpec",
+    "MirralithResult",
     "build_mirralith_message_content",
     "export_sheet_range_to_png",
     "run_mirralith_overview_job",
