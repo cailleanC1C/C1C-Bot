@@ -225,3 +225,37 @@ def test_missing_required_header_logs_and_skips_safely(monkeypatch, caplog):
     assert onboarding._format_welcome_repair_alert(summary) == (
         "⚠️ Welcome ticket metadata check skipped: required sheet configuration is missing."
     )
+
+
+def test_closed_welcome_rows_are_never_validated_or_modified(monkeypatch, caplog):
+    header = onboarding.WELCOME_HEADERS
+    values = [header]
+    for i, status in enumerate(("closed", " COMPLETED ", "archived", "done", "open", "")):
+        values.append([
+            f"W{861 + i:04d}", "user", "", "2026-04-03" if i >= 4 else "",
+            "", "123456789", "987456321", "", status, "existing reason",
+            "2026-04-02T00:00:00+00:00" if i % 2 == 0 else "", "",
+        ])
+    ws, summary = _run(values, monkeypatch)
+    assert ws.updated == []
+    assert summary["scanned"] == 0
+    assert summary["flagged"] == 0
+    assert summary["repaired"] == 0
+    assert summary["welcome_rows"] == 0
+    assert "welcome ticket metadata check needs attention" not in caplog.text
+
+
+def test_closed_duplicate_is_not_an_identity_source(monkeypatch):
+    header = onboarding.WELCOME_HEADERS
+    values = [
+        header,
+        ["W0880", "user", "", "", "", "111111111111111111", "222222222222222222", "", "closed", "", "2026-04-02T00:00:00+00:00", ""],
+        ["W0880", "user", "", "", "", "", "", "", "open", "", "2026-04-02T00:00:00+00:00", ""],
+    ]
+    ws, summary = _run(values, monkeypatch)
+    assert summary["scanned"] == 1
+    assert summary["flagged"] == 1
+    assert len(ws.updated) == 1
+    row = ws.updated[0][1][0]
+    assert row[5:7] == ["", ""]
+    assert row[8] == "needs_review"
