@@ -3,20 +3,22 @@
 from __future__ import annotations
 
 import logging
-import os
 import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from shared.config import get_onboarding_sheet_id
+from shared.config import (
+    get_onboarding_cache_ttls,
+    get_onboarding_config_tab,
+    get_onboarding_service_account_credentials,
+    get_onboarding_sheet_id,
+)
 from shared.sheets import core
 from shared.sheets.async_core import afetch_records, afetch_values
 from shared.sheets.cache_service import cache
 
-_CACHE_TTL = int(os.getenv("SHEETS_CACHE_TTL_SEC", "900"))
-_CONFIG_TTL = int(os.getenv("SHEETS_CONFIG_CACHE_TTL_SEC", str(_CACHE_TTL)))
-_CLAN_TAG_TTL = int(os.getenv("CLAN_TAGS_CACHE_TTL_SEC", str(_CACHE_TTL)))
+_CACHE_TTL, _CONFIG_TTL, _CLAN_TAG_TTL = get_onboarding_cache_ttls()
 
 _CONFIG_CACHE: Dict[str, str] | None = None
 _CONFIG_CACHE_TS: float = 0.0
@@ -203,17 +205,13 @@ def _sheet_id() -> str:
 
 
 def _ensure_service_account_credentials() -> None:
-    creds = (
-        os.getenv("GSPREAD_CREDENTIALS")
-        or os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
-        or ""
-    ).strip()
+    creds = get_onboarding_service_account_credentials()
     if not creds:
         raise RuntimeError("GSPREAD_CREDENTIALS not set")
 
 
 def _config_tab() -> str:
-    return os.getenv("ONBOARDING_CONFIG_TAB", "Config")
+    return get_onboarding_config_tab()
 
 
 def _load_config(force: bool = False) -> Dict[str, str]:
