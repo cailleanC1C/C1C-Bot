@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
+import discord
 from discord.ext import commands
 
 from c1c_coreops.helpers import help_metadata, tier
@@ -51,13 +52,31 @@ class MirralithOverviewCog(commands.Cog):
         await ctx.send("Starting Mirralith overview update…")
 
         try:
-            await run_mirralith_overview_job(self.bot, trigger="manual")
+            result = await run_mirralith_overview_job(self.bot, trigger="manual")
         except Exception:
             log.exception("Mirralith manual refresh failed")
-            await ctx.send("Mirralith update failed. Please check the bot logs for details.")
+            await ctx.send(embed=discord.Embed(
+                title="Mirralith Overview — Failed",
+                description="Please check the bot logs for details.",
+                colour=discord.Colour.red(),
+            ))
             return
 
-        await ctx.send("Mirralith overview updated and posted to the Mirralith channel.")
+        titles = {
+            "success": "Mirralith Overview — Updated",
+            "partial": "Mirralith Overview — Partially updated",
+            "failed": "Mirralith Overview — Failed",
+        }
+        colours = {
+            "success": discord.Colour.green(),
+            "partial": discord.Colour.orange(),
+            "failed": discord.Colour.red(),
+        }
+        await ctx.send(embed=discord.Embed(
+            title=titles[result.status],
+            description=result.message,
+            colour=colours[result.status],
+        ))
 
 
 async def setup(bot: commands.Bot):
