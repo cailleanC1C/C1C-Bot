@@ -499,3 +499,15 @@ def test_run_all_checks_returns_results(tmp_path: Path, monkeypatch: object) -> 
     codes = {result.code for result in results}
     assert codes == {check.code for check in guardrails_suite.CHECKS}
     assert any(v.rule_id == "C-03" for v in violations)
+
+
+def test_s02_rejects_discord_imports_not_metadata_strings(tmp_path: Path, monkeypatch: object) -> None:
+    _configure_roots(tmp_path, monkeypatch)
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "metadata.py").write_text('REASON = "discord_user_lookup_failed"\n', encoding="utf-8")
+    (shared / "bad.py").write_text("import discord\nfrom discord.ext import commands\nimport os, discord as d\n", encoding="utf-8")
+    category = guardrails_suite.CategoryResult("s02")
+    guardrails_suite.check_s02(category)
+    assert len(category.violations) == 1
+    assert category.violations[0].files == ["shared/bad.py:1", "shared/bad.py:2", "shared/bad.py:3"]

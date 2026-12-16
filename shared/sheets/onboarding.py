@@ -3,20 +3,22 @@
 from __future__ import annotations
 
 import logging
-import os
 import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from shared.config import get_onboarding_sheet_id
+from shared.config import (
+    get_onboarding_cache_ttls,
+    get_onboarding_config_tab,
+    get_onboarding_service_account_credentials,
+    get_onboarding_sheet_id,
+)
 from shared.sheets import core
 from shared.sheets.async_core import afetch_records, afetch_values
 from shared.sheets.cache_service import cache
 
-_CACHE_TTL = int(os.getenv("SHEETS_CACHE_TTL_SEC", "900"))
-_CONFIG_TTL = int(os.getenv("SHEETS_CONFIG_CACHE_TTL_SEC", str(_CACHE_TTL)))
-_CLAN_TAG_TTL = int(os.getenv("CLAN_TAGS_CACHE_TTL_SEC", str(_CACHE_TTL)))
+_CACHE_TTL, _CONFIG_TTL, _CLAN_TAG_TTL = get_onboarding_cache_ttls()
 
 _CONFIG_CACHE: Dict[str, str] | None = None
 _CONFIG_CACHE_TS: float = 0.0
@@ -203,17 +205,13 @@ def _sheet_id() -> str:
 
 
 def _ensure_service_account_credentials() -> None:
-    creds = (
-        os.getenv("GSPREAD_CREDENTIALS")
-        or os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
-        or ""
-    ).strip()
+    creds = get_onboarding_service_account_credentials()
     if not creds:
         raise RuntimeError("GSPREAD_CREDENTIALS not set")
 
 
 def _config_tab() -> str:
-    return os.getenv("ONBOARDING_CONFIG_TAB", "Config")
+    return get_onboarding_config_tab()
 
 
 def _load_config(force: bool = False) -> Dict[str, str]:
@@ -513,7 +511,7 @@ def repair_welcome_rows(ws) -> dict[str, Any]:
     header = _ensure_headers(ws, get_welcome_headers())
     norm = [_normalize_header_name(col) for col in header]
     idx = {name: pos for pos, name in enumerate(norm)}
-    required = {"ticketnumber", "username"}
+    required = {"ticketnumber", "username", "status", "dateclosed"}
     missing_required = sorted(required - set(idx))
     if missing_required:
         log.error(
@@ -532,9 +530,18 @@ def repair_welcome_rows(ws) -> dict[str, Any]:
     malformed_rows = 0
     review_detail_rows = 0
     app_logged_review_details = 0
+    # A closure marker takes precedence over stale lifecycle status. Never
+    # validate, repair, or use historical closed rows as identity sources.
+    def is_closed(row_values: Sequence[str]) -> bool:
+        status = str(row_values[idx["status"]] or "").strip().lower()
+        date_closed = str(row_values[idx["dateclosed"]] or "").strip()
+        return bool(date_closed) or status in {"closed", "completed", "archived", "done"}
+
     ticket_identity: dict[str, dict[str, set[str]]] = {}
     for row in values[1:]:
         row_values = list(row) + [""] * (len(header) - len(row))
+        if is_closed(row_values):
+            continue
         ticket = _fmt_ticket(row_values[idx["ticketnumber"]].strip())
         if not ticket:
             continue
@@ -547,8 +554,10 @@ def repair_welcome_rows(ws) -> dict[str, Any]:
             identity["thread_ids"].add(raw_thread)
 
     for row_number, row in enumerate(values[1:], start=2):
-        scanned += 1
         row_values = list(row) + [""] * (len(header) - len(row))
+        if is_closed(row_values):
+            continue
+        scanned += 1
         ticket = row_values[idx["ticketnumber"]].strip()
         username = row_values[idx["username"]].strip()
         user_id_idx = idx.get("userid")

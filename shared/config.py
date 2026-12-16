@@ -976,6 +976,24 @@ def get_refresh_timezone(default: str = "Europe/Vienna") -> str:
     return default
 
 
+def get_onboarding_cache_ttls() -> tuple[int, int, int]:
+    """Preserve onboarding's existing environment-backed cache TTL policy."""
+    cache_ttl = int(os.getenv("SHEETS_CACHE_TTL_SEC", "900"))
+    return (
+        cache_ttl,
+        int(os.getenv("SHEETS_CONFIG_CACHE_TTL_SEC", str(cache_ttl))),
+        int(os.getenv("CLAN_TAGS_CACHE_TTL_SEC", str(cache_ttl))),
+    )
+
+
+def get_onboarding_service_account_credentials() -> str:
+    return (os.getenv("GSPREAD_CREDENTIALS") or os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON") or "").strip()
+
+
+def get_onboarding_config_tab() -> str:
+    return os.getenv("ONBOARDING_CONFIG_TAB", "Config")
+
+
 def get_gspread_credentials() -> str:
     value = _CONFIG.get("GSPREAD_CREDENTIALS", "")
     return str(value)

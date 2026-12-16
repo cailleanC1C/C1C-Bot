@@ -310,9 +310,23 @@ def check_s01_s05(category: CategoryResult) -> None:
 
 
 def check_s02(category: CategoryResult) -> None:
-    pattern = re.compile(r"\bdiscord(\.ext\.commands)?")
     shared_files = [p for p in _iter_python_files() if p.relative_to(ROOT).as_posix().startswith("shared/")]
-    hits = _match_paths(shared_files, pattern)
+    hits: List[str] = []
+    for path in shared_files:
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        except (OSError, SyntaxError):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module or ""]
+            else:
+                continue
+            if any(name == "discord" or name.startswith("discord.") for name in names):
+                hits.append(f"{path.relative_to(ROOT).as_posix()}:{node.lineno}")
+    hits.sort()
     if hits:
         category.add(Violation("S-02", "error", "Discord-specific imports not allowed in shared/", hits))
 
