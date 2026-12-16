@@ -29,8 +29,10 @@ Each message includes its label token so the bot can find and update it on subse
 
 ## Usage
 - Scheduled: runs according to `MIRRALITH_POST_CRON` and updates the Mirralith channel.
-- Manual: administrators can trigger an immediate refresh with `!mirralith refresh` (5-minute cooldown). The command posts status messages in the invoking channel.
+- Manual: administrators can trigger an immediate refresh with `!mirralith refresh` (5-minute cooldown). The command posts a final result embed in the invoking channel with the actual updated/expected count and failure reasons; a partial update is not reported as full success.
 - Fault tolerance: missing config or Sheets/Discord errors are logged and skipped per image; the bot and scheduler stay up.
+
+Both scheduled and manual jobs report the same outcome to the operational log, including early aborts. An image counts as updated only after Discord accepts its edit or replacement post.
 
 ## Troubleshooting
 - If logs show `Mirralith spec missing tab or range; skipping`, the bot could not read the Config tab for the listed key; ensure the KV rows exist and the deployment includes the latest config loader.
