@@ -513,7 +513,7 @@ def repair_welcome_rows(ws) -> dict[str, Any]:
     header = _ensure_headers(ws, get_welcome_headers())
     norm = [_normalize_header_name(col) for col in header]
     idx = {name: pos for pos, name in enumerate(norm)}
-    required = {"ticketnumber", "username"}
+    required = {"ticketnumber", "username", "status", "dateclosed"}
     missing_required = sorted(required - set(idx))
     if missing_required:
         log.error(
@@ -532,9 +532,18 @@ def repair_welcome_rows(ws) -> dict[str, Any]:
     malformed_rows = 0
     review_detail_rows = 0
     app_logged_review_details = 0
+    # A closure marker takes precedence over stale lifecycle status. Never
+    # validate, repair, or use historical closed rows as identity sources.
+    def is_closed(row_values: Sequence[str]) -> bool:
+        status = str(row_values[idx["status"]] or "").strip().lower()
+        date_closed = str(row_values[idx["dateclosed"]] or "").strip()
+        return bool(date_closed) or status in {"closed", "completed", "archived", "done"}
+
     ticket_identity: dict[str, dict[str, set[str]]] = {}
     for row in values[1:]:
         row_values = list(row) + [""] * (len(header) - len(row))
+        if is_closed(row_values):
+            continue
         ticket = _fmt_ticket(row_values[idx["ticketnumber"]].strip())
         if not ticket:
             continue
@@ -547,8 +556,10 @@ def repair_welcome_rows(ws) -> dict[str, Any]:
             identity["thread_ids"].add(raw_thread)
 
     for row_number, row in enumerate(values[1:], start=2):
-        scanned += 1
         row_values = list(row) + [""] * (len(header) - len(row))
+        if is_closed(row_values):
+            continue
+        scanned += 1
         ticket = row_values[idx["ticketnumber"]].strip()
         username = row_values[idx["username"]].strip()
         user_id_idx = idx.get("userid")
