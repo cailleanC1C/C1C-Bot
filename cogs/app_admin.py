@@ -453,9 +453,15 @@ class AppAdmin(commands.Cog):
                     progress=update_progress,
                 )
         except Exception as exc:
+            exception_message = " ".join(str(exc).split()) or "unknown"
             log.exception(
                 "2026 member activity scan failed",
-                extra={"guild": guild_name, "reason": type(exc).__name__},
+                extra={
+                    "guild": guild_name,
+                    "reason": type(exc).__name__,
+                    "exception_type": type(exc).__name__,
+                    "exception_message": exception_message,
+                },
             )
             try:
                 await status.edit(
