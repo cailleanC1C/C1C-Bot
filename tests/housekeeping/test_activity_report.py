@@ -256,4 +256,3 @@ def test_build_activity_embeds_paginates_and_disambiguates_names():
     assert "**21." in embeds[1].description
     assert "Message activity, not voice activity" in embeds[1].footer.text
     assert all("<@" not in (embed.description or "") for embed in embeds)
-
