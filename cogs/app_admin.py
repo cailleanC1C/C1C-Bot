@@ -135,14 +135,13 @@ def _build_scheduler_embeds(runtime, component: str | None) -> list[discord.Embe
     if filter_token:
         title = f"{title} ({filter_token})"
 
-    embed_color = get_embed_colour("admin")
     footer_text = build_coreops_footer(
         bot_version=str(shared_config.cfg.get("BOT_VERSION", "dev"))
     )
 
     if not jobs:
         scope = filter_token or "any component"
-        embed = discord.Embed(title=title, colour=embed_color)
+        embed = discord.Embed(title=title, colour=get_embed_colour("admin"))
         embed.description = f"No scheduled jobs under {scope}."
         embed.set_footer(text=footer_text)
         return [embed]
@@ -181,7 +180,7 @@ def _build_scheduler_embeds(runtime, component: str | None) -> list[discord.Embe
             fields.append((group_name, chunk))
 
     embeds: list[discord.Embed] = []
-    current = discord.Embed(title=title, colour=embed_color)
+    current = discord.Embed(title=title, colour=get_embed_colour("admin"))
     current_len = len(title)
     field_count = 0
     reserve = len(footer_text)
@@ -191,7 +190,7 @@ def _build_scheduler_embeds(runtime, component: str | None) -> list[discord.Embe
         if field_count >= 25 or current_len + field_len + reserve > 6000:
             current.set_footer(text=footer_text)
             embeds.append(current)
-            current = discord.Embed(title=title, colour=embed_color)
+            current = discord.Embed(title=title, colour=get_embed_colour("admin"))
             current_len = len(title)
             field_count = 0
         current.add_field(name=name, value=value, inline=False)
