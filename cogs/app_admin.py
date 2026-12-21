@@ -705,4 +705,3 @@ class AppAdmin(commands.Cog):
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(AppAdmin(bot))
 
-
