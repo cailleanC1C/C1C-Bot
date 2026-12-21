@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 from datetime import datetime, timedelta, timezone
 
 import discord
@@ -15,9 +14,11 @@ from c1c_coreops.help import build_coreops_footer
 from c1c_coreops.rbac import admin_only
 from modules.common import feature_flags, runtime as runtime_helpers
 from modules.common.discord_utils import resolve_message_target
+from modules.common.embeds import get_embed_colour
 from modules.common.logs import channel_label
 from modules.ops import cluster_role_map, server_map
 from modules.housekeeping import activity_report, guides_help_index
+from shared import config as shared_config
 from shared.config import get_who_we_are_channel_id
 from shared.sheets import recruitment as recruitment_sheet
 
@@ -134,8 +135,10 @@ def _build_scheduler_embeds(runtime, component: str | None) -> list[discord.Embe
     if filter_token:
         title = f"{title} ({filter_token})"
 
-    embed_color = discord.Colour.blurple()
-    footer_text = build_coreops_footer(bot_version=os.getenv("BOT_VERSION", "dev"))
+    embed_color = get_embed_colour("admin")
+    footer_text = build_coreops_footer(
+        bot_version=str(shared_config.cfg.get("BOT_VERSION", "dev"))
+    )
 
     if not jobs:
         scope = filter_token or "any component"
