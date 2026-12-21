@@ -28,6 +28,7 @@ _Module note:_ CoreOps now resides in `packages/c1c-coreops` via `c1c_coreops.*`
 | `!reload [--reboot]` | ✅ | Admin bang alias for config reload plus optional soft reboot. | `!reload [--reboot]` |
 | `!reload onboarding` | ✅ | Reload onboarding questions and log the active schema hash. | `!reload onboarding` |
 | `!ping` | ✅ | Adds a 🏓 reaction so admins can confirm shard responsiveness. | `!ping` |
+| `!activity2026 [top]` | ✅ | Build an admin-only writing aid ranking current members by human-authored messages in readable public 2026 history. | `!activity2026 [5-50]` |
 | `!servermap refresh` | ✅ | Rebuild the pinned `#server-map` message(s) from the current Discord category/channel structure. | `!servermap refresh` |
 | `!leagues post` | ✅ | Manually run the C1C Leagues weekly posting job (Legendary, Rising Stars, Stormforged) and announcement. | `!leagues post` |
 | `!whoweare` | ✅ | Generate the live "Who We Are" role map from the WhoWeAre sheet with snarky blurbs and current role holders. | `!whoweare` |
@@ -63,4 +64,6 @@ Shard tracker buttons are owner-only, use shard-emoji tab selectors, and keep a 
 
 > Feature toggle note — `recruitment_reports` powers the Daily Recruiter Update (manual + scheduled). `feature_reservations` gates the `!reserve` command. `placement_target_select` remains a stub module that only logs when enabled. `onboarding_rules_v2` enables the deterministic onboarding rules DSL (visibility + navigation); disable to fall back to the legacy string parser.
 
-Doc last updated: 2025-12-31 (v0.9.8.2)
+Doc last updated: 2026-12-21 (v0.9.8.2)
+
+
