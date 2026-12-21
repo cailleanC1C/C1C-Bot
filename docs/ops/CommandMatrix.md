@@ -66,4 +66,3 @@ Shard tracker buttons are owner-only, use shard-emoji tab selectors, and keep a 
 
 Doc last updated: 2026-12-21 (v0.9.8.2)
 
-
