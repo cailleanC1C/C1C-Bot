@@ -116,6 +116,19 @@ class FakeParent(FakeSource):
                 yield thread
 
 
+class FakeForum(FakeParent):
+    async def archived_threads(self, *, limit, before):
+        assert limit is None
+        ordered = sorted(
+            self.archived,
+            key=lambda thread: thread.archive_timestamp or before,
+            reverse=True,
+        )
+        for thread in ordered:
+            if thread.archive_timestamp is None or thread.archive_timestamp < before:
+                yield thread
+
+
 class FakeGuild:
     def __init__(
         self,
@@ -175,7 +188,7 @@ def test_scan_counts_current_humans_across_public_history():
             private=True,
             parent=general,
         )
-        forum = FakeParent(30, "guides")
+        forum = FakeForum(30, "guides")
         archived = FakeThread(
             31,
             "archived-topic",

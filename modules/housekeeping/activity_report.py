@@ -129,11 +129,18 @@ async def _discover_public_sources(
         if not callable(archived_threads):
             continue
         try:
-            async for thread in archived_threads(
-                private=False,
-                limit=None,
-                before=end,
-            ):
+            if parent in forums:
+                archived_thread_iterator = archived_threads(
+                    limit=None,
+                    before=end,
+                )
+            else:
+                archived_thread_iterator = archived_threads(
+                    private=False,
+                    limit=None,
+                    before=end,
+                )
+            async for thread in archived_thread_iterator:
                 archive_timestamp = getattr(thread, "archive_timestamp", None)
                 if archive_timestamp is not None and archive_timestamp < start:
                     break
