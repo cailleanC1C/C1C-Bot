@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-import os
 from datetime import datetime, timedelta, timezone
 
 import discord
@@ -14,9 +14,11 @@ from c1c_coreops.help import build_coreops_footer
 from c1c_coreops.rbac import admin_only
 from modules.common import feature_flags, runtime as runtime_helpers
 from modules.common.discord_utils import resolve_message_target
+from modules.common.embeds import get_embed_colour
 from modules.common.logs import channel_label
 from modules.ops import cluster_role_map, server_map
-from modules.housekeeping import guides_help_index
+from modules.housekeeping import activity_report, guides_help_index
+from shared import config as shared_config
 from shared.config import get_who_we_are_channel_id
 from shared.sheets import recruitment as recruitment_sheet
 
@@ -133,12 +135,13 @@ def _build_scheduler_embeds(runtime, component: str | None) -> list[discord.Embe
     if filter_token:
         title = f"{title} ({filter_token})"
 
-    embed_color = discord.Colour.blurple()
-    footer_text = build_coreops_footer(bot_version=os.getenv("BOT_VERSION", "dev"))
+    footer_text = build_coreops_footer(
+        bot_version=str(shared_config.cfg.get("BOT_VERSION", "dev"))
+    )
 
     if not jobs:
         scope = filter_token or "any component"
-        embed = discord.Embed(title=title, colour=embed_color)
+        embed = discord.Embed(title=title, colour=get_embed_colour("admin"))
         embed.description = f"No scheduled jobs under {scope}."
         embed.set_footer(text=footer_text)
         return [embed]
@@ -177,7 +180,7 @@ def _build_scheduler_embeds(runtime, component: str | None) -> list[discord.Embe
             fields.append((group_name, chunk))
 
     embeds: list[discord.Embed] = []
-    current = discord.Embed(title=title, colour=embed_color)
+    current = discord.Embed(title=title, colour=get_embed_colour("admin"))
     current_len = len(title)
     field_count = 0
     reserve = len(footer_text)
@@ -187,7 +190,7 @@ def _build_scheduler_embeds(runtime, component: str | None) -> list[discord.Embe
         if field_count >= 25 or current_len + field_len + reserve > 6000:
             current.set_footer(text=footer_text)
             embeds.append(current)
-            current = discord.Embed(title=title, colour=embed_color)
+            current = discord.Embed(title=title, colour=get_embed_colour("admin"))
             current_len = len(title)
             field_count = 0
         current.add_field(name=name, value=value, inline=False)
@@ -206,6 +209,7 @@ class AppAdmin(commands.Cog):
 
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
+        self._activity_report_lock = asyncio.Lock()
 
     async def cog_load(self) -> None:
         command = self.bot.get_command("ping")
@@ -383,6 +387,108 @@ class AppAdmin(commands.Cog):
         await ctx.reply(embed=embeds[0], mention_author=False)
         for embed in embeds[1:]:
             await ctx.send(embed=embed)
+
+    @tier("admin")
+    @help_metadata(
+        function_group="operational",
+        section="utilities",
+        access_tier="admin",
+    )
+    @commands.command(
+        name="activity2026",
+        hidden=True,
+        help="Count 2026 public-channel messages for a private writing aid.",
+    )
+    @admin_only()
+    async def activity_2026(
+        self, ctx: commands.Context, top: int = 25
+    ) -> None:
+        guild = getattr(ctx, "guild", None)
+        if guild is None:
+            await ctx.reply(
+                "This command can only be used inside a Discord server.",
+                mention_author=False,
+            )
+            return
+
+        if self._activity_report_lock.locked():
+            await ctx.reply(
+                "A member activity scan is already running. Please let it finish.",
+                mention_author=False,
+            )
+            return
+
+        requested_top = max(5, min(int(top), 50))
+        status = await ctx.reply(
+            "Preparing the 2026 activity scan… This may take several minutes.",
+            mention_author=False,
+        )
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        end = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        guild_name = str(getattr(guild, "name", None) or "unknown guild")
+
+        async def update_progress(progress: activity_report.ScanProgress) -> None:
+            if (
+                progress.scanned_sources != progress.total_sources
+                and progress.scanned_sources % 5
+            ):
+                return
+            try:
+                await status.edit(
+                    content=(
+                        "Scanning 2026 public message history… "
+                        f"{progress.scanned_sources:,}/{progress.total_sources:,} "
+                        f"sources • {progress.counted_messages:,} messages found"
+                    )
+                )
+            except discord.HTTPException:
+                pass
+
+        try:
+            async with self._activity_report_lock:
+                result = await activity_report.scan_guild_activity(
+                    guild,
+                    start=start,
+                    end=end,
+                    progress=update_progress,
+                )
+        except Exception as exc:
+            log.exception(
+                "2026 member activity scan failed",
+                extra={"guild": guild_name, "reason": type(exc).__name__},
+            )
+            try:
+                await status.edit(
+                    content=(
+                        "I couldn’t complete the 2026 activity scan. "
+                        "Please check the bot logs and try again."
+                    )
+                )
+            except discord.HTTPException:
+                pass
+            await runtime_helpers.send_log_message(
+                "❌ Activity report — "
+                f"guild={guild_name} • year=2026 • reason={type(exc).__name__}"
+            )
+            return
+
+        embeds = activity_report.build_activity_embeds(
+            result,
+            limit=requested_top,
+        )
+        try:
+            await status.edit(content=None, embed=embeds[0])
+        except discord.HTTPException:
+            await ctx.reply(embed=embeds[0], mention_author=False)
+        for embed in embeds[1:]:
+            await ctx.send(embed=embed)
+
+        await runtime_helpers.send_log_message(
+            "✅ Activity report — "
+            f"guild={guild_name} • year=2026 • messages={result.total_messages:,} "
+            f"• members={len(result.entries):,} • sources={result.source_count:,} "
+            f"• skipped={len(result.skipped_sources):,}"
+        )
 
     @tier("admin")
     @help_metadata(
