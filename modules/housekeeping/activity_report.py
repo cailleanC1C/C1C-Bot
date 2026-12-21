@@ -358,4 +358,3 @@ __all__ = [
     "build_activity_embeds",
     "scan_guild_activity",
 ]
-
