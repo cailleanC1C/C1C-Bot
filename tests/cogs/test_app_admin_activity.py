@@ -75,4 +75,3 @@ def test_activity_2026_command_rejects_direct_messages():
         )
 
     asyncio.run(_run())
-
